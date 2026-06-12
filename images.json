@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "images": [
+    {
+      "id": "blissos-16.9.7-gapps",
+      "name": "Bliss OS 16.9.7 - Google Apps (Android 13)",
+      "kind": "bliss_iso",
+      "url": "https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/Gapps/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-gapps-20241011.iso",
+      "architecture": "x86_64",
+      "android_version": "13",
+      "default_disk_gib": 16,
+      "sha256": null,
+      "release_enabled": true
+    },
+    {
+      "id": "blissos-16.9.7-foss",
+      "name": "Bliss OS 16.9.7 - FOSS (Android 13)",
+      "kind": "bliss_iso",
+      "url": "https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/FOSS/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20241011.iso",
+      "architecture": "x86_64",
+      "android_version": "13",
+      "default_disk_gib": 16,
+      "sha256": null,
+      "release_enabled": true
+    }
+  ]
+}

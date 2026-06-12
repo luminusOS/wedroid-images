@@ -1,0 +1,10 @@
+/dist/
+/work/
+*.qcow2
+*.iso
+*.img
+*.zip
+*.tar.gz
+__pycache__/
+*.py[cod]
+.env
