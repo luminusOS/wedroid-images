@@ -63,6 +63,7 @@ python3 scripts/build_lineage_bundle.py init \
   --workspace work/lineage \
   --branch lineage-23.0
 
+# init only creates .repo metadata; sync downloads the Android source tree.
 python3 scripts/build_lineage_bundle.py sync \
   --workspace work/lineage \
   --branch lineage-23.0 \

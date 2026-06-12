@@ -50,6 +50,26 @@ def copy_local_manifest(source: Path, workspace: Path) -> None:
     shutil.copy2(source, target)
 
 
+def require_repo_initialized(workspace: Path) -> None:
+    if not (workspace / ".repo").exists():
+        raise SystemExit(
+            f"{workspace} is not initialized. Run:\n"
+            f"  python3 scripts/build_lineage_bundle.py init --workspace {workspace}"
+        )
+
+
+def require_synced_tree(workspace: Path) -> None:
+    require_repo_initialized(workspace)
+    envsetup = workspace / "build" / "envsetup.sh"
+    if not envsetup.exists():
+        raise SystemExit(
+            f"LineageOS sources are not synced yet: missing {envsetup}.\n"
+            "repo init only creates .repo metadata; it does not download the source tree.\n"
+            "Run this before build:\n"
+            f"  python3 scripts/build_lineage_bundle.py sync --workspace {workspace} --jobs $(nproc)"
+        )
+
+
 def shell_build_command(lunch: str, make_targets: str) -> str:
     return (
         "set -euo pipefail; "
@@ -76,6 +96,7 @@ def command_init(args: argparse.Namespace) -> None:
 
 def command_sync(args: argparse.Namespace) -> None:
     ensure_tool("repo")
+    require_repo_initialized(args.workspace)
     copy_local_manifest(args.local_manifest, args.workspace)
     run([
         "repo",
@@ -89,7 +110,7 @@ def command_sync(args: argparse.Namespace) -> None:
 
 def command_build(args: argparse.Namespace) -> None:
     ensure_tool("bash")
-    ensure_tool("mka") if shutil.which("mka") else None
+    require_synced_tree(args.workspace)
     subprocess.run(
         ["bash", "-lc", shell_build_command(args.lunch, args.make_targets)],
         cwd=args.workspace,
