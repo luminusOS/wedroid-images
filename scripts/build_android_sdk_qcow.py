@@ -5,11 +5,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import shutil
 import zipfile
 from pathlib import Path
 
-from common import artifact_record, download, ensure_tool, run, verify_sha256, write_json
+from common import artifact_record, convert_img_to_qcow2, download, verify_sha256, write_json
 
 SDK_NOTICE = """
 Android SDK system images are SDK components. This script is for local experiments
@@ -22,25 +21,6 @@ def extract_zip(zip_path: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(dest)
-
-
-def convert_img(src: Path, dest: Path, work: Path) -> None:
-    ensure_tool("qemu-img")
-    candidate = src
-    tmp_raw = work / f"{src.stem}.raw"
-
-    try:
-        run(["qemu-img", "convert", "-O", "qcow2", str(candidate), str(dest)])
-        return
-    except Exception:
-        if not shutil.which("simg2img"):
-            raise SystemExit(
-                f"qemu-img could not convert {src}. Install android-sdk-libsparse-utils/simg2img "
-                "if this is an Android sparse image."
-            )
-
-    run(["simg2img", str(src), str(tmp_raw)])
-    run(["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(tmp_raw), str(dest)])
 
 
 def main() -> None:
@@ -71,7 +51,7 @@ def main() -> None:
         if src.name.startswith(("ramdisk", "kernel")):
             continue
         dest = qcow / f"{src.stem}.qcow2"
-        convert_img(src, dest, base / "work")
+        convert_img_to_qcow2(src, dest, base / "work")
         converted.append(dest)
 
     if not converted:

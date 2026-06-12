@@ -104,3 +104,24 @@ def repo_root_from_script(script: Path) -> Path:
 
 def env_flag(name: str) -> bool:
     return os.environ.get(name, "").lower() in {"1", "true", "yes", "on"}
+
+
+def convert_img_to_qcow2(src: Path, dest: Path, work: Path) -> None:
+    ensure_tool("qemu-img")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
+    tmp_raw = work / f"{src.stem}.raw"
+
+    try:
+        run(["qemu-img", "convert", "-O", "qcow2", str(src), str(dest)])
+        return
+    except subprocess.CalledProcessError:
+        simg2img = shutil.which("simg2img")
+        if not simg2img:
+            raise SystemExit(
+                f"qemu-img could not convert {src}. Install simg2img "
+                "if this is an Android sparse image."
+            )
+
+    run([simg2img, str(src), str(tmp_raw)])
+    run(["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(tmp_raw), str(dest)])

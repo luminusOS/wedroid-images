@@ -9,6 +9,9 @@ preparation flow belongs here.
 ## Sources
 
 - Bliss OS ISO builds are the default source for redistributable WeDroid images.
+- Waydroid OTA images are supported as an experimental conversion path for
+  `system.img` and `vendor.img`. They are LineageOS-based container images, not
+  complete QEMU boot disks.
 - Android SDK system images are supported only as a local/experimental conversion
   path. The Android SDK license restricts copying and redistribution of SDK
   components, so the GitHub release workflow does not publish SDK-derived images.
@@ -61,7 +64,17 @@ python3 scripts/build_android_sdk_qcow.py \
   --accept-android-sdk-license
 ```
 
-SDK-derived output is not a complete bootable WeDroid disk image. It is useful for
+Convert the latest Waydroid x86_64 LineageOS OTA pair to qcow2 partition artifacts:
+
+```bash
+python3 scripts/build_waydroid_qcow.py --system-type VANILLA --out dist/waydroid
+```
+
+Waydroid output contains `system.qcow2` and `vendor.qcow2`. That is useful input
+for research, but it is not a single bootable WeDroid disk image yet because
+Waydroid normally runs those images inside an LXC container with the host kernel.
+
+SDK-derived output is also not a complete bootable WeDroid disk image. It is useful for
 researching future AGP/emulator-image support.
 
 ## Release policy
@@ -69,6 +82,7 @@ researching future AGP/emulator-image support.
 A GitHub release should contain:
 
 - `*.qcow2.tar.gz` for installed, boot-tested Bliss OS disks;
+- optional Waydroid partition artifacts under an experimental release prefix;
 - `manifest.json` with source URLs, checksums, disk format, and build metadata;
 - `SHA256SUMS` for uploaded artifacts.
 
