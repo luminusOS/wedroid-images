@@ -34,6 +34,12 @@ The GitHub Actions workflow therefore has two modes:
 
 Do not upload uninstalled qcow2 disks as final WeDroid device images.
 
+## Tutorials
+
+Detailed build notes live in [docs/README.md](docs/README.md). Start with the
+Bliss OS tutorial if you need a qcow2 that boots in the current WeDroid QEMU
+launcher.
+
 ## Local usage
 
 Prepare a Bliss OS install kit:
