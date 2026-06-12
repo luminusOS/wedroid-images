@@ -1,96 +1,92 @@
 # wedroid-images
 
-Build tooling for WeDroid qcow2 image artifacts.
+Build tooling for WeDroid LineageOS emulator-style image bundles.
 
-This repository is intentionally separate from the application repository. The app
-should consume released qcow2 artifacts; the expensive and legally-sensitive image
-preparation flow belongs here.
+This repository is intentionally separate from the application repository. The
+app should consume released image bundles, while source sync, Android builds,
+packaging, and release checks live here.
+
+## Primary Direction
+
+WeDroid is moving to a purpose-built LineageOS x86_64 image. The target artifact
+is an emulator-style bundle, not an installed Bliss OS qcow2 disk:
+
+```text
+wedroid-lineage-x86_64/
+  manifest.json
+  images/
+    kernel-ranchu
+    ramdisk.img
+    system.img
+    vendor.img
+    userdata.qcow2
+```
+
+LineageOS should be managed with Android's `repo` tool and manifests. Do not add
+LineageOS as a git submodule; it is a multi-repository Android source tree and
+submodules are the wrong maintenance model for it.
 
 ## Sources
 
-- Bliss OS ISO builds are the default source for redistributable WeDroid images.
-- Waydroid OTA images are supported as an experimental conversion path for
-  `system.img` and `vendor.img`. They are LineageOS-based container images, not
-  complete QEMU boot disks.
-- Android SDK system images are supported only as a local/experimental conversion
-  path. The Android SDK license restricts copying and redistribution of SDK
-  components, so the GitHub release workflow does not publish SDK-derived images.
-- The community index at <https://androidsdkmanager.azurewebsites.net/android_system_images.html>
-  is useful for discovering Android SDK package URLs, but scripts should prefer
-  official `dl.google.com/android/repository/...` URLs in checked-in config.
+- WeDroid LineageOS x86_64 emulator-style bundles are the primary release path.
+- Waydroid OTA images remain useful as a reference for LineageOS userspace, but
+  they are container images and are not bootable QEMU bundles by themselves.
+- Android SDK system images are local/experimental research input only. The
+  Android SDK license restricts copying and redistribution of SDK components, so
+  GitHub release workflows must not publish SDK-derived images.
+- Bliss OS / Android-x86 ISO tooling is legacy bootstrap material and is no
+  longer the product direction.
 
-## Current limitation
+## Build The LineageOS Bundle
 
-Bliss OS is distributed as an interactive installer ISO. The scripts can download
-and validate the ISO, create a qcow2 disk, and boot the installer against that
-disk. A fully unattended CI build needs a tested installer automation profile or a
-self-hosted runner where the installer can be driven reliably.
+The full guide is in
+[docs/lineageos-emulator-style-images.md](docs/lineageos-emulator-style-images.md).
 
-The GitHub Actions workflow therefore has two modes:
-
-- prepare a Bliss OS qcow2 install kit on a hosted runner;
-- run the installer step only when explicitly enabled, normally on a self-hosted
-  runner with KVM and a known installer automation path.
-
-Do not upload uninstalled qcow2 disks as final WeDroid device images.
-
-## Tutorials
-
-Detailed build notes live in [docs/README.md](docs/README.md). Start with the
-Bliss OS tutorial if you need a qcow2 that boots in the current WeDroid QEMU
-launcher.
-
-## Local usage
-
-Prepare a Bliss OS install kit:
+The short version for a self-hosted Android build machine:
 
 ```bash
-python3 scripts/build_bliss_qcow.py prepare --image blissos-16.9.7-gapps --out dist
+python3 scripts/build_lineage_bundle.py init \
+  --workspace work/lineage \
+  --branch lineage-23.0
+
+python3 scripts/build_lineage_bundle.py sync \
+  --workspace work/lineage \
+  --branch lineage-23.0 \
+  --jobs $(nproc)
+
+python3 scripts/build_lineage_bundle.py build \
+  --workspace work/lineage \
+  --branch lineage-23.0 \
+  --lunch lineage_sdk_phone_x86_64-userdebug
+
+python3 scripts/build_lineage_bundle.py package \
+  --workspace work/lineage \
+  --branch lineage-23.0 \
+  --lunch lineage_sdk_phone_x86_64-userdebug \
+  --product sdk_phone_x86_64 \
+  --output dist/lineage
 ```
 
-Boot the installer locally and install Bliss OS into the generated qcow2 disk:
+The exact lunch target may change once the WeDroid-specific device target exists.
+The workflow [build-lineage.yml](.github/workflows/build-lineage.yml) expects a
+self-hosted runner labeled `android-build`.
 
-```bash
-python3 scripts/build_bliss_qcow.py run-installer --image blissos-16.9.7-gapps --out dist --display gtk
-```
+## Research And Legacy Paths
 
-After the installer finishes and the qcow2 boots without the ISO, package it:
+Detailed notes live in [docs/README.md](docs/README.md):
 
-```bash
-python3 scripts/build_bliss_qcow.py package --image blissos-16.9.7-gapps --out dist --installed
-```
+- Waydroid OTA partition conversion is reference-only.
+- Android SDK image conversion is reference-only and not redistributable by
+  default.
+- Bliss OS qcow2 installation is legacy bootstrap documentation.
 
-Convert Android SDK partition images for local experiments:
-
-```bash
-python3 scripts/build_android_sdk_qcow.py \
-  --id android-36-google-apis-x86_64 \
-  --url https://dl.google.com/android/repository/sys-img/google_apis/x86_64-36_r09.zip \
-  --out dist/android-sdk \
-  --accept-android-sdk-license
-```
-
-Convert the latest Waydroid x86_64 LineageOS OTA pair to qcow2 partition artifacts:
-
-```bash
-python3 scripts/build_waydroid_qcow.py --system-type VANILLA --out dist/waydroid
-```
-
-Waydroid output contains `system.qcow2` and `vendor.qcow2`. That is useful input
-for research, but it is not a single bootable WeDroid disk image yet because
-Waydroid normally runs those images inside an LXC container with the host kernel.
-
-SDK-derived output is also not a complete bootable WeDroid disk image. It is useful for
-researching future AGP/emulator-image support.
-
-## Release policy
+## Release Policy
 
 A GitHub release should contain:
 
-- `*.qcow2.tar.gz` for installed, boot-tested Bliss OS disks;
-- optional Waydroid partition artifacts under an experimental release prefix;
-- `manifest.json` with source URLs, checksums, disk format, and build metadata;
+- `wedroid-lineage-x86_64.tar.gz`;
+- `manifest.json` inside the bundle with source/build metadata;
 - `SHA256SUMS` for uploaded artifacts.
 
-Never publish artifacts derived from Android SDK system images from this repo
-unless the licensing model changes and redistribution is explicitly allowed.
+Do not publish Android SDK-derived artifacts unless redistribution is explicitly
+allowed by the relevant license.

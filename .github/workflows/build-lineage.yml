@@ -1,0 +1,72 @@
+name: Build LineageOS image bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: LineageOS branch to sync
+        required: true
+        default: lineage-23.0
+        type: string
+      lunch:
+        description: Lunch target
+        required: true
+        default: lineage_sdk_phone_x86_64-userdebug
+        type: string
+      product:
+        description: Product output directory name
+        required: true
+        default: sdk_phone_x86_64
+        type: string
+      release_tag:
+        description: Release tag for publishing artifacts
+        required: false
+        default: lineage-nightly
+        type: string
+      publish_release:
+        description: Upload packaged bundle to a GitHub release
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  lineage:
+    runs-on: [self-hosted, linux, x64, android-build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize LineageOS source tree
+        run: |
+          python3 scripts/build_lineage_bundle.py init             --workspace work/lineage             --branch "${{ inputs.branch }}"
+
+      - name: Sync LineageOS source tree
+        run: |
+          python3 scripts/build_lineage_bundle.py sync             --workspace work/lineage             --branch "${{ inputs.branch }}"             --jobs "$(nproc)"
+
+      - name: Build LineageOS emulator-style images
+        run: |
+          python3 scripts/build_lineage_bundle.py build             --workspace work/lineage             --branch "${{ inputs.branch }}"             --lunch "${{ inputs.lunch }}"
+
+      - name: Package WeDroid image bundle
+        run: |
+          python3 scripts/build_lineage_bundle.py package             --workspace work/lineage             --branch "${{ inputs.branch }}"             --lunch "${{ inputs.lunch }}"             --product "${{ inputs.product }}"             --output dist/lineage
+
+      - name: Upload packaged bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: wedroid-lineage-x86_64
+          path: |
+            dist/lineage/*.tar.gz
+            dist/lineage/SHA256SUMS
+
+      - name: Upload release assets
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          files: |
+            dist/lineage/*.tar.gz
+            dist/lineage/SHA256SUMS

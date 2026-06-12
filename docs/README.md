@@ -5,19 +5,21 @@ right now and which ones are only research inputs.
 
 ## Decision table
 
-| Source | Can produce a single bootable qcow2 for current WeDroid? | Status |
+| Source | Target artifact | Status |
 | --- | --- | --- |
-| Bliss OS / Android-x86 ISO | Yes | Recommended first release path |
-| Waydroid OTA | Not directly | Produces `system.qcow2` and `vendor.qcow2` partition artifacts only |
-| Android SDK / Android Emulator | Not directly | Boots with the Android Emulator, not as a single WeDroid disk |
+| WeDroid LineageOS x86_64 | Emulator-style bundle | Primary direction |
+| Waydroid OTA | `system.qcow2` and `vendor.qcow2` partition artifacts | Reference/research only |
+| Android SDK / Android Emulator | AVD/emulator image set | Reference/research only |
+| Bliss OS / Android-x86 ISO | Single installed qcow2 | Legacy bootstrap only |
 
-Current WeDroid starts QEMU with one qcow2 disk at `-drive file=...,if=virtio,format=qcow2`.
-A ready image therefore needs its own bootloader, kernel, system/vendor content,
-userdata partition, and Android first-boot state inside that disk.
+The new WeDroid runtime should launch emulator-style image bundles instead of a
+single installed qcow2. A bundle includes kernel, ramdisk, system/vendor images,
+and a per-device userdata qcow2.
 
 ## Tutorials
 
-- [Bliss OS bootable qcow2](blissos-bootable-qcow2.md)
+- [WeDroid LineageOS emulator-style images](lineageos-emulator-style-images.md)
+- [Bliss OS bootable qcow2](blissos-bootable-qcow2.md) legacy
 - [Waydroid OTA partition artifacts](waydroid-partitions.md)
 - [Android SDK and qemu-android images](android-sdk-emulator-images.md)
 

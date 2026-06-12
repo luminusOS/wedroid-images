@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!--
+    Local manifest placeholder for WeDroid-specific LineageOS changes.
+
+    Keep LineageOS itself managed by repo manifests, not git submodules. Add
+    WeDroid device/kernel/vendor repositories here once they exist, for example:
+
+    <project name="LuminusOS/android_device_wedroid_qemu_x86_64"
+             path="device/wedroid/qemu_x86_64"
+             remote="github"
+             revision="main" />
+  -->
+</manifest>
