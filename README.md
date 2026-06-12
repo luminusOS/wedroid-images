@@ -37,6 +37,33 @@ submodules are the wrong maintenance model for it.
 - Bliss OS / Android-x86 ISO tooling is legacy bootstrap material and is no
   longer the product direction.
 
+
+## If Local Disk Is Too Small
+
+A full LineageOS checkout/build usually needs several hundred GiB. Do not run
+`repo sync` on a filesystem with only ~150 GiB free. Check first:
+
+```bash
+python3 scripts/build_lineage_bundle.py check-disk --workspace work/lineage
+```
+
+Use a larger mounted disk by moving the workspace path:
+
+```bash
+python3 scripts/build_lineage_bundle.py init \
+  --workspace /mnt/android-build/lineage \
+  --branch lineage-23.0
+
+python3 scripts/build_lineage_bundle.py sync \
+  --workspace /mnt/android-build/lineage \
+  --branch lineage-23.0 \
+  --jobs $(nproc)
+```
+
+For repeatable releases, prefer a remote or self-hosted builder with a large SSD.
+The local laptop can keep only the `wedroid-images` repo and download final
+release bundles.
+
 ## Build The LineageOS Bundle
 
 The full guide is in

@@ -21,6 +21,8 @@ DEFAULT_LUNCH = "lineage_sdk_phone_x86_64-userdebug"
 DEFAULT_PRODUCT = "sdk_phone_x86_64"
 DEFAULT_MAKE_TARGETS = "dist"
 BUNDLE_KIND = "wedroid_lineage_emulator_bundle"
+MIN_SYNC_FREE_GIB = 250
+MIN_BUILD_FREE_GIB = 500
 
 CANDIDATE_ARTIFACTS = [
     "kernel-ranchu",
@@ -40,6 +42,48 @@ REQUIRED_ARTIFACTS = ["ramdisk.img", "system.img"]
 
 def repo_root() -> Path:
     return repo_root_from_script(Path(__file__))
+
+
+def existing_path_for_usage(path: Path) -> Path:
+    path = path.resolve()
+    while not path.exists():
+        parent = path.parent
+        if parent == path:
+            return Path("/")
+        path = parent
+    return path
+
+
+def free_gib(path: Path) -> float:
+    usage = shutil.disk_usage(existing_path_for_usage(path))
+    return usage.free / (1024 ** 3)
+
+
+def require_free_space(path: Path, min_free_gib: int, phase: str) -> None:
+    available = free_gib(path)
+    if available < min_free_gib:
+        raise SystemExit(
+            f"Not enough free disk space for LineageOS {phase}.\n"
+            f"Path: {path}\n"
+            f"Available: {available:.1f} GiB\n"
+            f"Required minimum: {min_free_gib} GiB\n"
+            "Use --workspace on a larger disk, for example /mnt/android-build/lineage, "
+            "or run this on a remote/self-hosted builder."
+        )
+
+
+def maybe_check_disk(args: argparse.Namespace, default_min_gib: int, phase: str) -> None:
+    if getattr(args, "skip_disk_check", False):
+        return
+    require_free_space(args.workspace, getattr(args, "min_free_gib", default_min_gib), phase)
+
+
+def command_check_disk(args: argparse.Namespace) -> None:
+    available = free_gib(args.workspace)
+    print(f"workspace={args.workspace}")
+    print(f"free_gib={available:.1f}")
+    print(f"sync_min_gib={MIN_SYNC_FREE_GIB}")
+    print(f"build_min_gib={MIN_BUILD_FREE_GIB}")
 
 
 def copy_local_manifest(source: Path, workspace: Path) -> None:
@@ -97,6 +141,7 @@ def command_init(args: argparse.Namespace) -> None:
 def command_sync(args: argparse.Namespace) -> None:
     ensure_tool("repo")
     require_repo_initialized(args.workspace)
+    maybe_check_disk(args, MIN_SYNC_FREE_GIB, "sync")
     copy_local_manifest(args.local_manifest, args.workspace)
     run([
         "repo",
@@ -111,6 +156,7 @@ def command_sync(args: argparse.Namespace) -> None:
 def command_build(args: argparse.Namespace) -> None:
     ensure_tool("bash")
     require_synced_tree(args.workspace)
+    maybe_check_disk(args, MIN_BUILD_FREE_GIB, "build")
     subprocess.run(
         ["bash", "-lc", shell_build_command(args.lunch, args.make_targets)],
         cwd=args.workspace,
@@ -211,6 +257,10 @@ def parser() -> argparse.ArgumentParser:
             default=repo_root() / "manifests" / "wedroid-lineage.xml",
         )
 
+    check_p = sub.add_parser("check-disk", help="show free disk space for the selected workspace")
+    check_p.add_argument("--workspace", type=Path, default=Path("work/lineage"))
+    check_p.set_defaults(func=command_check_disk)
+
     init_p = sub.add_parser("init", help="run repo init and install the WeDroid local manifest")
     add_source_options(init_p)
     init_p.set_defaults(func=command_init)
@@ -218,12 +268,16 @@ def parser() -> argparse.ArgumentParser:
     sync_p = sub.add_parser("sync", help="run repo sync")
     add_source_options(sync_p)
     sync_p.add_argument("--jobs", type=int, default=os.cpu_count() or 8)
+    sync_p.add_argument("--min-free-gib", type=int, default=MIN_SYNC_FREE_GIB)
+    sync_p.add_argument("--skip-disk-check", action="store_true")
     sync_p.set_defaults(func=command_sync)
 
     build_p = sub.add_parser("build", help="run envsetup/lunch/mka inside a synced tree")
     add_source_options(build_p)
     build_p.add_argument("--lunch", default=DEFAULT_LUNCH)
     build_p.add_argument("--make-targets", default=DEFAULT_MAKE_TARGETS)
+    build_p.add_argument("--min-free-gib", type=int, default=MIN_BUILD_FREE_GIB)
+    build_p.add_argument("--skip-disk-check", action="store_true")
     build_p.set_defaults(func=command_build)
 
     package_p = sub.add_parser("package", help="package an existing Lineage product output")
@@ -240,6 +294,8 @@ def parser() -> argparse.ArgumentParser:
     all_p = sub.add_parser("all", help="init, sync, build and package")
     add_source_options(all_p)
     all_p.add_argument("--jobs", type=int, default=os.cpu_count() or 8)
+    all_p.add_argument("--min-free-gib", type=int, default=MIN_BUILD_FREE_GIB)
+    all_p.add_argument("--skip-disk-check", action="store_true")
     all_p.add_argument("--lunch", default=DEFAULT_LUNCH)
     all_p.add_argument("--product", default=DEFAULT_PRODUCT)
     all_p.add_argument("--make-targets", default=DEFAULT_MAKE_TARGETS)
