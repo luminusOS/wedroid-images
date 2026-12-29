@@ -1,120 +1,129 @@
 # wedroid-images
 
-Build tooling for WeDroid LineageOS emulator-style image bundles.
+Build x86_64 images for WeDroid's native QEMU/KVM and libmks backend.
 
-This repository is intentionally separate from the application repository. The
-app should consume released image bundles, while source sync, Android builds,
-packaging, and release checks live here.
+## Package a Googlebook-compatible x86_64 VM
 
-## Primary Direction
+The local `googlebook-x86_64-q35` recipe takes a VM-ready raw GPT disk with
+`super` and `userdata` partitions and a directory with matching `kernel`,
+`initrd`, and `cmdline` files. Use trusted inputs for QEMU `q35` with NVMe
+on PCI `04.0`. Install Python 3.11+, `sfdisk`, and `qemu-img` first.
 
-WeDroid is moving to a purpose-built LineageOS x86_64 image. The target artifact
-is an emulator-style bundle, not an installed Bliss OS qcow2 disk:
+From the repository root, choose a fresh destination and run:
+
+```sh
+python3 scripts/build_googlebook_qcow.py --disk disk.img \
+  --boot-dir boot --out dist/googlebook-x86_64-q35
+```
+
+The script runs offline. It checks the kernel and disk layout, copies the boot
+files unchanged, creates a sparse QCOW2, and uses `qemu-img check` and
+`qemu-img compare` before writing the manifest and checksums. In WeDroid,
+choose **Devices → New Device → Choose Folder**, select the output, and choose
+**VirGL + Venus (Vulkan)** for guests with both drivers.
+
+The `q35` and graphics configuration follows the hardware model described by
+[gbos-vm-linux](https://github.com/chaitan3/gbos-vm-linux). This recipe
+doesn't run its scripts, modify Android security settings, or download or
+publish recovery images. The stock `lapis` recovery build `17068098` stops
+at Verified Boot. A successful disk comparison only verifies the copy.
+
+The [AOSP Desktop Cuttlefish target](docs/aosp-desktop-qemu.md) needs its
+own machine profile.
+
+## Package AluminiumOS for QEMU q35
+
+This experimental recipe requires Python 3.11+, `sfdisk`, and `qemu-img` on
+`PATH`. Supply these two inputs from the same x86_64 build:
+
+- `super_disk.img`: a raw GPT disk up to 32 GiB with `super` and `userdata`.
+- `x86_64-boot.zip`: exactly `kernel`, `initrd`, and `cmdline` at the archive
+  root. The kernel must support the controller specified by `--storage`.
+
+For an NVMe build, run this command from the repository root:
+
+```sh
+python3 scripts/build_aluminium_qcow.py --disk super_disk.img \
+  --boot x86_64-boot.zip --storage nvme --out dist/aluminiumos-x86_64
+```
+
+Use `--storage virtio` for a VirtIO build. The script downloads the exporter
+from [AluminiumOS PR #8](https://github.com/DangerousAndroid/AluminiumOS/pull/8)
+and checks its pinned SHA-256 from `images.json` before executing it. To work
+offline, pass `--exporter PATH` with a local copy of that revision. Both inputs
+stay local. Choose a fresh output directory for each build.
+
+The exporter checks the partition table and kernel, converts the disk, and
+runs `qemu-img check` and `qemu-img compare`. The output directory contains
+`super_disk.qcow2`, the three boot files, `manifest.json`, and `SHA256SUMS`.
+In WeDroid, select **Devices → New Device → Choose Folder** and choose that
+directory. Confirm that Android boots in **Game** before evaluating 3D.
+
+The Googlebook `lapis` recovery build `17068098` passes disk checks but stops
+at Android Verified Boot before mounting `/system`. See
+[AluminiumOS issue #9](https://github.com/DangerousAndroid/AluminiumOS/issues/9).
+The recipe stays out of releases pending a compatible and redistributable build.
+The [SDK Desktop preview](docs/android-sdk-emulator-images.md) uses a different
+virtual machine and cannot supply this package directly.
+
+## Standalone QCOW2 disks
+
+For an embedded display, WeDroid runs installed disks with QEMU `-display dbus`
+and libmks. The installation ISO stays in the build workspace.
+
+The release workflow uses the Bliss OS 14.3 x86_64 FOSS ISO from SourceForge:
 
 ```text
-wedroid-lineage-x86_64/
-  manifest.json
-  images/
-    kernel-ranchu
-    ramdisk.img
-    system.img
-    vendor.img
-    userdata.qcow2
+https://sourceforge.net/projects/blissos-dev/files/Android-Generic/PC/bliss/R/foss/
 ```
 
-LineageOS should be managed with Android's `repo` tool and manifests. Do not add
-LineageOS as a git submodule; it is a multi-repository Android source tree and
-submodules are the wrong maintenance model for it.
+The release artifact expected by WeDroid is:
 
-## Sources
+```text
+blissos-14.3-x86_64-foss.qcow2.tar.gz
+manifest.json
+SHA256SUMS
+```
 
-- WeDroid LineageOS x86_64 emulator-style bundles are the primary release path.
-- Waydroid OTA images remain useful as a reference for LineageOS userspace, but
-  they are container images and are not bootable QEMU bundles by themselves.
-- Android SDK system images are local/experimental research input only. The
-  Android SDK license restricts copying and redistribution of SDK components, so
-  GitHub release workflows must not publish SDK-derived images.
-- Bliss OS / Android-x86 ISO tooling is legacy bootstrap material and is no
-  longer the product direction.
+The tarball contains a single installed qcow2 disk. The ISO stays in the build
+workspace and is not used by the WeDroid app.
 
+## Build A qcow2
 
-## If Local Disk Is Too Small
-
-A full LineageOS checkout/build usually needs several hundred GiB. Do not run
-`repo sync` on a filesystem with only ~150 GiB free. Check first:
+Install host tools first:
 
 ```bash
-python3 scripts/build_lineage_bundle.py check-disk --workspace work/lineage
+sudo dnf install qemu-system-x86 qemu-img
+sudo usermod -aG kvm "$USER"
 ```
 
-Use a larger mounted disk by moving the workspace path:
+Then log out/in and run:
 
 ```bash
-python3 scripts/build_lineage_bundle.py init \
-  --workspace /mnt/android-build/lineage \
-  --branch lineage-23.0
+python3 scripts/build_bliss_qcow.py prepare   --image blissos-14.3-x86_64-foss   --out dist   --disk-gib 24
 
-python3 scripts/build_lineage_bundle.py sync \
-  --workspace /mnt/android-build/lineage \
-  --branch lineage-23.0 \
-  --jobs $(nproc)
+python3 scripts/build_bliss_qcow.py run-installer   --image blissos-14.3-x86_64-foss   --out dist   --display gtk
 ```
 
-For repeatable releases, prefer a remote or self-hosted builder with a large SSD.
-The local laptop can keep only the `wedroid-images` repo and download final
-release bundles.
-
-## Build The LineageOS Bundle
-
-The full guide is in
-[docs/lineageos-emulator-style-images.md](docs/lineageos-emulator-style-images.md).
-
-The short version for a self-hosted Android build machine:
+Install Bliss OS into the virtual disk. After the installed disk boots without
+the ISO, package it:
 
 ```bash
-python3 scripts/build_lineage_bundle.py init \
-  --workspace work/lineage \
-  --branch lineage-23.0
+python3 scripts/build_bliss_qcow.py boot   --image blissos-14.3-x86_64-foss   --out dist   --display gtk
 
-# init only creates .repo metadata; sync downloads the Android source tree.
-python3 scripts/build_lineage_bundle.py sync \
-  --workspace work/lineage \
-  --branch lineage-23.0 \
-  --jobs $(nproc)
-
-python3 scripts/build_lineage_bundle.py build \
-  --workspace work/lineage \
-  --branch lineage-23.0 \
-  --lunch lineage_sdk_phone_x86_64-userdebug
-
-python3 scripts/build_lineage_bundle.py package \
-  --workspace work/lineage \
-  --branch lineage-23.0 \
-  --lunch lineage_sdk_phone_x86_64-userdebug \
-  --product sdk_phone_x86_64 \
-  --output dist/lineage
+python3 scripts/build_bliss_qcow.py package   --image blissos-14.3-x86_64-foss   --out dist   --installed
 ```
 
-The exact lunch target may change once the WeDroid-specific device target exists.
-The workflow [build-lineage.yml](.github/workflows/build-lineage.yml) expects a
-self-hosted runner labeled `android-build`.
-
-## Research And Legacy Paths
-
-Detailed notes live in [docs/README.md](docs/README.md):
-
-- Waydroid OTA partition conversion is reference-only.
-- Android SDK image conversion is reference-only and not redistributable by
-  default.
-- Bliss OS qcow2 installation is legacy bootstrap documentation.
+Detailed steps are in [docs/blissos-bootable-qcow2.md](docs/blissos-bootable-qcow2.md).
 
 ## Release Policy
 
 A GitHub release should contain:
 
-- `wedroid-lineage-x86_64.tar.gz`;
-- `manifest.json` inside the bundle with source/build metadata;
-- `SHA256SUMS` for uploaded artifacts.
+- the installed `.qcow2.tar.gz`;
+- `manifest.json` inside the tarball with source/build metadata;
+- `SHA256SUMS` for uploaded release artifacts.
 
-Do not publish Android SDK-derived artifacts unless redistribution is explicitly
-allowed by the relevant license.
+The catalog marks Bliss OS redistribution as `license_review_required`. Review
+Bliss OS and SourceForge project terms before publishing binaries to a public
+release.

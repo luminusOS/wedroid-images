@@ -1,27 +1,32 @@
 # Image build tutorials
 
-These tutorials describe which image sources can produce a WeDroid-ready qcow2
-right now and which ones are only research inputs.
+These tutorials describe the current WeDroid image pipeline and older research
+inputs.
 
 ## Decision table
 
 | Source | Target artifact | Status |
 | --- | --- | --- |
-| WeDroid LineageOS x86_64 | Emulator-style bundle | Primary direction |
-| Waydroid OTA | `system.qcow2` and `vendor.qcow2` partition artifacts | Reference/research only |
-| Android SDK / Android Emulator | AVD/emulator image set | Reference/research only |
-| Bliss OS / Android-x86 ISO | Single installed qcow2 | Legacy bootstrap only |
+| Local Googlebook-compatible x86_64 VM | QEMU q35, NVMe, QCOW2 and direct boot files | Packaging tested; stock recovery blocked at Verified Boot |
+| Android 17 Desktop AOSP (`aosp_cf_x86_64_desktop`) | Cuttlefish `pc` machine, firmware, and VirtIO disks | Source target verified; guest boot pending |
+| AluminiumOS x86_64 | QEMU q35 package with a QCOW2 disk and matching boot files | Experimental, pending a compatible guest |
+| Bliss OS 14.3 x86_64 FOSS ISO | Single installed qcow2 | Standalone disk workflow |
+| WeDroid LineageOS x86_64 | Emulator-style bundle | Deferred/research |
+| Waydroid OTA | `system.qcow2` and `vendor.qcow2` partition artifacts | Reference only |
+| Android 17 Desktop SDK | Android Emulator virtual device with QCOW2 userdata | Reference only |
 
-The new WeDroid runtime should launch emulator-style image bundles instead of a
-single installed qcow2. A bundle includes kernel, ramdisk, system/vendor images,
-and a per-device userdata qcow2.
+WeDroid uses `qemu-system-x86_64` and an embedded libmks display. ISO files
+are build inputs in `wedroid-images`.
 
 ## Tutorials
 
-- [WeDroid LineageOS emulator-style images](lineageos-emulator-style-images.md)
-- [Bliss OS bootable qcow2](blissos-bootable-qcow2.md) legacy
-- [Waydroid OTA partition artifacts](waydroid-partitions.md)
-- [Android SDK and qemu-android images](android-sdk-emulator-images.md)
+- [Package a Googlebook-compatible x86_64 VM](../README.md#package-a-googlebook-compatible-x86_64-vm)
+- [Android 17 Desktop AOSP and QEMU](aosp-desktop-qemu.md)
+- [Package AluminiumOS for QEMU q35](../README.md#package-aluminiumos-for-qemu-q35)
+- [Bliss OS bootable qcow2](blissos-bootable-qcow2.md)
+- [WeDroid LineageOS emulator-style images](lineageos-emulator-style-images.md) deferred
+- [Waydroid OTA partition artifacts](waydroid-partitions.md) reference
+- [Android Emulator and SDK partition images](android-sdk-emulator-images.md) reference
 
 ## User model
 
@@ -42,4 +47,4 @@ use QEMU directly and do not require libvirt.
 
 Inside Android there is no Linux-style installer username/password to create.
 Android has an owner profile, internally user `0`. For release images, do not log
-in with personal Google accounts and do not store personal credentials in the disk.
+in with personal accounts and do not store personal credentials in the disk.
