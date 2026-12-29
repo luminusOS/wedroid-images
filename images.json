@@ -2,6 +2,19 @@
   "schema": 1,
   "images": [
     {
+      "id": "googlebook-x86_64-q35",
+      "name": "Googlebook x86_64 for QEMU",
+      "kind": "local_q35",
+      "architecture": "x86_64",
+      "machine": "q35",
+      "storage": "nvme",
+      "android_version": "Android 17",
+      "disk_format": "qcow2",
+      "release_enabled": false,
+      "redistributable": false,
+      "notes": "Local packaging only. Requires a VM-compatible GPT disk and matching boot files. Guest graphics require VirGL and Venus drivers."
+    },
+    {
       "id": "aluminiumos-x86_64-q35",
       "name": "AluminiumOS x86_64 for QEMU",
       "kind": "aluminium_qemu",
