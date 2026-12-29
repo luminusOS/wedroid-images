@@ -10,9 +10,9 @@
       "storage": "nvme",
       "android_version": "Android 17",
       "disk_format": "qcow2",
-      "release_enabled": false,
-      "redistributable": false,
-      "notes": "Local packaging only. Requires a VM-compatible GPT disk and matching boot files. Guest graphics require VirGL and Venus drivers."
+      "release_enabled": true,
+      "redistributable": true,
+      "notes": "Published in release x86_64-qcow2. Android 17 build 17068098 with software KeyMint/nonsecure Gatekeeper, Cuttlefish composer and VM boot-control, guest Mesa VirGL/Venus drivers, expanded userdata and a libminigbm cross-device blob flag patch. Modified vendor_a is not dm-verity verified; other verified partitions keep AVB."
     },
     {
       "id": "aluminiumos-x86_64-q35",
@@ -42,10 +42,10 @@
       "architecture": "x86_64",
       "android_version": "Android 11 / Bliss OS 14.3 / Android R",
       "default_disk_gib": 24,
-      "release_enabled": true,
+      "release_enabled": false,
       "redistributable": false,
       "license_review_required": true,
-      "notes": "FOSS SourceForge ISO source. Build an installed qcow2 with scripts/build_bliss_qcow.py before publishing. Review Bliss OS redistribution terms before uploading release binaries."
+      "notes": "Legacy recipe kept for reference only. Not used for WeDroid releases."
     }
   ]
 }

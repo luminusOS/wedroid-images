@@ -85,8 +85,8 @@ class GooglebookPackageTest(unittest.TestCase):
         self.assertEqual(
             (item["architecture"], item["machine"], item["storage"]), ("x86_64", "q35", "nvme")
         )
-        self.assertFalse(item["release_enabled"])
-        self.assertFalse(item["redistributable"])
+        self.assertTrue(item["release_enabled"])
+        self.assertTrue(item["redistributable"])
         self.assertNotIn("url", item)
 
     def test_invalid_boot_files_are_rejected_before_conversion(self):

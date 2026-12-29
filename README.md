@@ -18,18 +18,28 @@ python3 scripts/build_googlebook_qcow.py --disk disk.img \
 
 The script runs offline. It checks the kernel and disk layout, copies the boot
 files unchanged, creates a sparse QCOW2, and uses `qemu-img check` and
-`qemu-img compare` before writing the manifest and checksums. In WeDroid,
-choose **Devices → New Device → Choose Folder**, select the output, and choose
-**VirGL + Venus (Vulkan)** for guests with both drivers.
+`qemu-img compare` before writing the manifest and checksums. The output is a
+direct-boot QEMU package consumed by WeDroid's image picker.
 
 A boot ZIP with exactly `kernel`, `initrd`, and `cmdline` at its root can be
 used instead of `--boot-dir`: pass `--boot-zip boot.zip`.
 
 The `q35` and graphics configuration follows the hardware model described by
-[gbos-vm-linux](https://github.com/chaitan3/gbos-vm-linux). This recipe
-doesn't run its scripts, modify Android security settings, or download or
-publish recovery images. The stock `lapis` recovery build `17068098` stops
-at Verified Boot. A successful disk comparison only verifies the copy.
+[gbos-vm-linux](https://github.com/chaitan3/gbos-vm-linux). This packaging
+recipe alone does not modify Android security settings. The published
+`googlebook-x86_64-q35` package uses the gbos-vm-linux security port (software
+KeyMint, nonsecure Gatekeeper, Cuttlefish composer and VM boot-control
+service), guest Mesa VirGL/Venus drivers, a 16 GiB userdata partition, and a
+`libminigbm_gralloc.so` patch that clears the unsupported cross-device blob
+flag on QEMU. Its first-stage fstab omits dm-verity for the rebuilt
+`vendor_a`; `system`, `product`, `system_ext` and the other verified
+partitions keep Android Verified Boot. The packaged `cmdline` includes the
+`vbmeta_a` size, SHA-256 digest and hardware properties normally supplied by
+the bootloader. To apply the libminigbm patch, extract
+`lib64/libminigbm_gralloc.so` from the package's `vendor_a` and run
+`python3 scripts/patch_googlebook_minigbm.py INPUT OUTPUT` before overlaying
+it. Raw stock recovery content still stops at Verified Boot before these
+compatibility steps are applied.
 
 ## Package from GitHub Actions
 
@@ -69,12 +79,17 @@ tar -xzf googlebook-x86_64-q35.tar.gz
 (cd googlebook-x86_64-q35 && sha256sum --check --strict SHA256SUMS)
 ```
 
-The extracted `googlebook-x86_64-q35` directory can be imported into WeDroid
-with **Devices → New Device → Choose Folder**. GitHub release assets have a
-2 GiB limit, which is why large archives are split. Replace the file prefix
-with `aluminiumos-x86_64-q35` if that recipe is published. Republishing to the
-same tag replaces only parts for the selected recipe and leaves other recipes
-in that release untouched.
+The extracted `googlebook-x86_64-q35` package can be placed under
+`$XDG_DATA_HOME/wedroid/images/googlebook-x86_64-q35/` or downloaded by
+WeDroid from the built-in catalog; the app verifies the archive SHA-256,
+extracts and verifies `SHA256SUMS`, then configures QEMU automatically.
+GitHub release assets have a 2 GiB limit, which is why large archives are
+split. Replace the file prefix with `aluminiumos-x86_64-q35` if that recipe is
+published. Republishing to the same tag replaces only parts for the selected
+recipe and leaves other recipes in that release untouched.
+
+The published `googlebook-x86_64-q35` package is in the
+[`x86_64-qcow2` release](https://github.com/luminusOS/wedroid-images/releases/tag/x86_64-qcow2).
 
 The [AOSP Desktop Cuttlefish target](docs/aosp-desktop-qemu.md) needs its
 own machine profile.
@@ -104,13 +119,14 @@ stay local. Choose a fresh output directory for each build.
 The exporter checks the partition table and kernel, converts the disk, and
 runs `qemu-img check` and `qemu-img compare`. The output directory contains
 `super_disk.qcow2`, the three boot files, `manifest.json`, and `SHA256SUMS`.
-In WeDroid, select **Devices → New Device → Choose Folder** and choose that
-directory. Confirm that Android boots in **Game** before evaluating 3D.
+WeDroid's image picker consumes this package format after you place it under
+`$XDG_DATA_HOME/wedroid/images/aluminiumos-x86_64-q35/` or serve it from the
+catalog. Confirm that Android boots in **Game** before evaluating 3D.
 
-The Googlebook `lapis` recovery build `17068098` passes disk checks but stops
-at Android Verified Boot before mounting `/system`. See
-[AluminiumOS issue #9](https://github.com/DangerousAndroid/AluminiumOS/issues/9).
-The recipe stays out of releases pending a compatible and redistributable build.
+The Googlebook `lapis` recovery build `17068098` is published using the
+compatibility port described above. AluminiumOS remains out of releases
+pending a native x86_64 q35 build with verified boot and redistribution
+rights; see [AluminiumOS issue #9](https://github.com/DangerousAndroid/AluminiumOS/issues/9).
 The [SDK Desktop preview](docs/android-sdk-emulator-images.md) uses a different
 virtual machine and cannot supply this package directly.
 
