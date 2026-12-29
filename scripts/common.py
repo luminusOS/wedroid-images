@@ -41,12 +41,20 @@ def run(args: list[str], *, cwd: Path | None = None) -> None:
     subprocess.run(args, cwd=cwd, check=True)
 
 
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
+def hash_file(path: Path, algorithm: str) -> str:
+    digest = hashlib.new(algorithm)
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return hash_file(path, "sha256")
+
+
+def sha1_file(path: Path) -> str:
+    return hash_file(path, "sha1")
 
 
 def download(url: str, dest: Path, *, force: bool = False) -> Path:
@@ -69,18 +77,33 @@ def download(url: str, dest: Path, *, force: bool = False) -> Path:
             copied += len(chunk)
             if total:
                 pct = copied * 100 / total
-                print(f"\r{copied / (1024 * 1024):.1f} MiB / {total / (1024 * 1024):.1f} MiB ({pct:.1f}%)", end="", file=sys.stderr)
+                print(
+                    f"\r{copied / (1024 * 1024):.1f} MiB / "
+                    f"{total / (1024 * 1024):.1f} MiB ({pct:.1f}%)",
+                    end="",
+                    file=sys.stderr,
+                )
         if total:
             print(file=sys.stderr)
     part.replace(dest)
     return dest
 
 
-def verify_sha256(path: Path, expected: str | None) -> str:
-    actual = sha256_file(path)
+def verify_hash(path: Path, expected: str | None, algorithm: str) -> str:
+    actual = hash_file(path, algorithm)
     if expected and actual.lower() != expected.lower():
-        raise SystemExit(f"SHA256 mismatch for {path}: expected {expected}, got {actual}")
+        raise SystemExit(
+            f"{algorithm.upper()} mismatch for {path}: expected {expected}, got {actual}"
+        )
     return actual
+
+
+def verify_sha256(path: Path, expected: str | None) -> str:
+    return verify_hash(path, expected, "sha256")
+
+
+def verify_sha1(path: Path, expected: str | None) -> str:
+    return verify_hash(path, expected, "sha1")
 
 
 def write_json(path: Path, data: dict[str, Any]) -> None:

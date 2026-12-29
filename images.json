@@ -2,26 +2,22 @@
   "schema": 1,
   "images": [
     {
-      "id": "blissos-16.9.7-gapps",
-      "name": "Bliss OS 16.9.7 - Google Apps (Android 13)",
+      "id": "blissos-14.3-x86_64-foss",
+      "name": "Bliss OS 14.3 x86_64 FOSS",
       "kind": "bliss_iso",
-      "url": "https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/Gapps/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-gapps-20241011.iso",
+      "source_project": "blissos-dev / Android-Generic / PC / bliss / R / foss",
+      "url": "https://sourceforge.net/projects/blissos-dev/files/Android-Generic/PC/bliss/R/foss/BlissOS-14.3-x86_64-202107242243_k-android12-5.10.50-ax86_m-21.1.3_r-x86_foss_cros-hd.iso/download",
+      "file": "BlissOS-14.3-x86_64-202107242243_k-android12-5.10.50-ax86_m-21.1.3_r-x86_foss_cros-hd.iso",
+      "sha1": "f382ca2a8362374088e5e80d985583c6e7bf0931",
+      "md5": "38383af22325545438b37f61427f482d",
+      "size_bytes": 1521483776,
       "architecture": "x86_64",
-      "android_version": "13",
-      "default_disk_gib": 16,
-      "sha256": null,
-      "release_enabled": true
-    },
-    {
-      "id": "blissos-16.9.7-foss",
-      "name": "Bliss OS 16.9.7 - FOSS (Android 13)",
-      "kind": "bliss_iso",
-      "url": "https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/FOSS/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20241011.iso",
-      "architecture": "x86_64",
-      "android_version": "13",
-      "default_disk_gib": 16,
-      "sha256": null,
-      "release_enabled": true
+      "android_version": "Android 11 / Bliss OS 14.3 / Android R",
+      "default_disk_gib": 24,
+      "release_enabled": true,
+      "redistributable": false,
+      "license_review_required": true,
+      "notes": "FOSS SourceForge ISO source. Build an installed qcow2 with scripts/build_bliss_qcow.py before publishing. Review Bliss OS redistribution terms before uploading release binaries."
     }
   ]
 }

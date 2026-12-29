@@ -1,4 +1,4 @@
-name: Build image artifacts
+name: Build BlissOS qcow2 image
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       image_id:
         description: Bliss OS image id from images.json
         required: true
-        default: blissos-16.9.7-gapps
+        default: blissos-14.3-x86_64-foss
         type: string
       run_installer:
         description: Boot the Bliss installer after preparing the qcow2 disk
@@ -21,27 +21,14 @@ on:
       release_tag:
         description: Existing or new release tag
         required: false
-        default: nightly
+        default: blissos-nightly
         type: string
-      build_waydroid_experimental:
-        description: Build experimental Waydroid system/vendor qcow2 partition artifacts
-        required: true
-        default: false
-        type: boolean
-      waydroid_system_type:
-        description: Waydroid system image type
-        required: true
-        default: VANILLA
-        type: choice
-        options:
-          - VANILLA
-          - GAPPS
 
 permissions:
   contents: write
 
 jobs:
-  bliss:
+  blissos:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -51,34 +38,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3 qemu-utils qemu-system-x86
 
-      - name: Prepare Bliss OS qcow2 install kit
+      - name: Prepare Bliss OS qcow2 install disk
         run: |
-          python3 scripts/build_bliss_qcow.py prepare \
-            --image "${{ inputs.image_id }}" \
-            --out dist
+          python3 scripts/build_bliss_qcow.py prepare             --image "${{ inputs.image_id }}"             --out dist
 
-      - name: Run Bliss installer
+      - name: Run Bliss OS installer
         if: ${{ inputs.run_installer }}
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
-          python3 scripts/build_bliss_qcow.py run-installer \
-            --image "${{ inputs.image_id }}" \
-            --out dist \
-            --display none \
-            --no-kvm
+          python3 scripts/build_bliss_qcow.py run-installer             --image "${{ inputs.image_id }}"             --out dist             --display none             --no-kvm
 
       - name: Package installed qcow2
         if: ${{ inputs.run_installer }}
         run: |
-          python3 scripts/build_bliss_qcow.py package \
-            --image "${{ inputs.image_id }}" \
-            --out dist \
-            --installed
+          python3 scripts/build_bliss_qcow.py package             --image "${{ inputs.image_id }}"             --out dist             --installed
 
-      - name: Upload install kit artifact
+      - name: Upload install workspace
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.image_id }}-install-kit
+          name: ${{ inputs.image_id }}-workspace
           path: dist/${{ inputs.image_id }}
 
       - name: Upload release assets
@@ -89,26 +67,3 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/SHA256SUMS
-
-  waydroid-experimental:
-    if: ${{ inputs.build_waydroid_experimental }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install conversion tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3 qemu-utils android-sdk-libsparse-utils
-
-      - name: Build Waydroid qcow2 partition artifacts
-        run: |
-          python3 scripts/build_waydroid_qcow.py \
-            --system-type "${{ inputs.waydroid_system_type }}" \
-            --out dist/waydroid
-
-      - name: Upload Waydroid experimental artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: waydroid-${{ inputs.waydroid_system_type }}-partition-qcow2
-          path: dist/waydroid

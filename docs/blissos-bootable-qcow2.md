@@ -1,9 +1,21 @@
 # Bliss OS bootable qcow2
 
 This is the recommended way to create the first WeDroid-ready release image.
-Bliss OS and Android-x86 are distributed as installer ISOs, so the final qcow2 is
+Bliss OS is distributed as a bootable installer ISO, so the final qcow2 is
 created by installing Android into a virtual disk just like a normal operating
 system.
+
+The current catalog entry uses the SourceForge FOSS build:
+
+```text
+BlissOS-14.3-x86_64-202107242243_k-android12-5.10.50-ax86_m-21.1.3_r-x86_foss_cros-hd.iso
+```
+
+Source folder:
+
+```text
+https://sourceforge.net/projects/blissos-dev/files/Android-Generic/PC/bliss/R/foss/
+```
 
 ## 1. Install host tools
 
@@ -27,36 +39,27 @@ Log out and back in after changing groups. Verify:
 test -r /dev/kvm && test -w /dev/kvm && echo kvm-ok
 ```
 
-## 2. Prepare the install kit
+## 2. Prepare the install disk
 
 From this repository:
 
 ```bash
-python3 scripts/build_bliss_qcow.py prepare \
-  --image blissos-16.9.7-gapps \
-  --out dist \
-  --disk-gib 24
+python3 scripts/build_bliss_qcow.py prepare   --image blissos-14.3-x86_64-foss   --out dist   --disk-gib 24
 ```
 
-Use `blissos-16.9.7-foss` if you do not want Google apps in the base image.
-
-This creates:
+This downloads the ISO, verifies the SourceForge SHA1 from `images.json`, and
+creates:
 
 ```text
-dist/blissos-16.9.7-gapps/source.iso
-dist/blissos-16.9.7-gapps/blissos-16.9.7-gapps.qcow2
-dist/blissos-16.9.7-gapps/manifest.json
+dist/blissos-14.3-x86_64-foss/BlissOS-14.3-x86_64-202107242243_k-android12-5.10.50-ax86_m-21.1.3_r-x86_foss_cros-hd.iso
+dist/blissos-14.3-x86_64-foss/blissos-14.3-x86_64-foss.qcow2
+dist/blissos-14.3-x86_64-foss/manifest.json
 ```
 
 ## 3. Boot the installer
 
 ```bash
-python3 scripts/build_bliss_qcow.py run-installer \
-  --image blissos-16.9.7-gapps \
-  --out dist \
-  --display gtk \
-  --memory-mib 4096 \
-  --cpus 4
+python3 scripts/build_bliss_qcow.py run-installer   --image blissos-14.3-x86_64-foss   --out dist   --display gtk   --memory-mib 4096   --cpus 4
 ```
 
 In the Bliss OS / Android-x86 installer, install to the virtual hard disk:
@@ -69,31 +72,26 @@ In the Bliss OS / Android-x86 installer, install to the virtual hard disk:
 6. Allow read-write `/system` if you plan to preconfigure ADB or debugging.
 7. Reboot after installation and shut down the VM when Android reaches setup.
 
-Do not create a Linux username. Android will create its default owner profile
-(user `0`) during first boot. For a public release image, avoid personal account
-login and leave the setup as generic as possible.
+Do not create a Linux username. Android creates its default owner profile, user
+`0`, during first boot. For a public release image, avoid personal account login
+and leave setup generic.
 
-## 4. Verify with a WeDroid-like QEMU command
+If the installer does not see the disk with virtio, retry with SATA:
+
+```bash
+python3 scripts/build_bliss_qcow.py run-installer   --image blissos-14.3-x86_64-foss   --out dist   --display gtk   --disk-interface sata
+```
+
+## 4. Verify the installed qcow2
 
 Boot without the ISO:
 
 ```bash
-qemu-system-x86_64 \
-  -enable-kvm -cpu host -machine q35 \
-  -smp 4 -m 4096M \
-  -display gtk,gl=on \
-  -device virtio-vga-gl \
-  -device virtio-multitouch-pci \
-  -device virtio-keyboard-pci \
-  -device virtio-tablet-pci \
-  -audiodev pipewire,id=snd0 \
-  -device virtio-sound-pci,audiodev=snd0 \
-  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:5555-:5555 \
-  -device virtio-net-pci,netdev=n0 \
-  -drive file=dist/blissos-16.9.7-gapps/blissos-16.9.7-gapps.qcow2,if=virtio,format=qcow2
+python3 scripts/build_bliss_qcow.py boot   --image blissos-14.3-x86_64-foss   --out dist   --display gtk
 ```
 
-If this command boots, the disk matches the current WeDroid boot model.
+If this command boots, the disk matches the current WeDroid runtime model: the
+application only needs the installed qcow2.
 
 ## 5. Preconfigure ADB over TCP
 
@@ -132,16 +130,13 @@ For public releases, prefer a debug/developer image with no personal accounts.
 After the installed qcow2 boots without the ISO and ADB behavior is acceptable:
 
 ```bash
-python3 scripts/build_bliss_qcow.py package \
-  --image blissos-16.9.7-gapps \
-  --out dist \
-  --installed
+python3 scripts/build_bliss_qcow.py package   --image blissos-14.3-x86_64-foss   --out dist   --installed
 ```
 
-Upload the generated `*.qcow2.tar.gz`, `manifest.json`, and `SHA256SUMS` to the
-GitHub release.
+Upload the generated `*.qcow2.tar.gz` and `SHA256SUMS` to the GitHub release.
+The manifest is included inside the tarball.
 
 ## 7. Use in WeDroid
 
-The WeDroid device should point `image` to the installed qcow2 and should not set
-`install_iso` anymore. The app will boot the disk directly.
+The WeDroid device should point `image` to the installed qcow2. It should not set
+or expect `install_iso`; the app boots the disk directly with QEMU/libmks.
