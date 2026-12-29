@@ -2,6 +2,21 @@
   "schema": 1,
   "images": [
     {
+      "id": "aluminiumos-x86_64-q35",
+      "name": "AluminiumOS x86_64 for QEMU",
+      "kind": "aluminium_qemu",
+      "source_project": "DangerousAndroid/AluminiumOS",
+      "exporter_url": "https://raw.githubusercontent.com/leandromqrs/AluminiumOS/2342a8c320fefaa6cff8b5bf2db359b6dc0121eb/.github/scripts/export_qcow2.py",
+      "exporter_sha256": "dd6da25a5f0c722a4ce2a5254bfbfb9c03cee97afcc910deaecb4c1ebbe43351",
+      "architecture": "x86_64",
+      "machine": "q35",
+      "android_version": "Android 17",
+      "disk_format": "qcow2",
+      "release_enabled": false,
+      "redistributable": false,
+      "notes": "Local build recipe only. Requires a native x86_64 GPT disk and matching QEMU boot files. No verified guest build is available for release."
+    },
+    {
       "id": "blissos-14.3-x86_64-foss",
       "name": "Bliss OS 14.3 x86_64 FOSS",
       "kind": "bliss_iso",
