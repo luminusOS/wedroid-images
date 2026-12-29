@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import BadZipFile, ZipFile
 
 from common import (
     ensure_tool,
@@ -18,6 +19,31 @@ from common import (
 
 CATALOG = repo_root_from_script(Path(__file__)) / "images.json"
 BOOT_FILES = {"kernel": 128 << 20, "initrd": 256 << 20, "cmdline": 4096}
+
+
+def extract_boot_zip(boot_zip: Path, dest: Path) -> None:
+    if not boot_zip.is_file():
+        raise SystemExit(f"Missing boot ZIP: {boot_zip}")
+    try:
+        with ZipFile(boot_zip) as archive:
+            names = archive.namelist()
+            if sorted(names) != sorted(BOOT_FILES):
+                raise SystemExit("Expected a boot ZIP with only kernel, initrd and cmdline")
+            for name, limit in BOOT_FILES.items():
+                info = archive.getinfo(name)
+                if info.is_dir() or not 0 < info.file_size <= limit:
+                    raise SystemExit(f"Invalid size for boot file: {name}")
+                written = 0
+                with archive.open(info) as source, (dest / name).open("xb") as target:
+                    while chunk := source.read(65536):
+                        written += len(chunk)
+                        if written > limit:
+                            raise SystemExit(f"Oversized boot file: {name}")
+                        target.write(chunk)
+                if written == 0:
+                    raise SystemExit(f"Empty boot file: {name}")
+    except BadZipFile as error:
+        raise SystemExit(f"Invalid boot ZIP: {error}") from error
 
 
 def validate_boot(boot: Path) -> None:
@@ -50,29 +76,17 @@ def validate_disk(disk: Path) -> None:
         raise SystemExit("Expected one super and one userdata partition on a GPT disk")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Package local x86_64 Googlebook VM files for native QEMU and NVMe."
-    )
-    parser.add_argument("--disk", required=True, type=Path, help="Complete raw GPT disk")
-    parser.add_argument(
-        "--boot-dir", required=True, type=Path, help="Matching kernel, initrd and cmdline"
-    )
-    parser.add_argument("--out", required=True, type=Path, help="New package directory")
-    args = parser.parse_args()
-    if args.out.exists() or args.out.is_symlink():
-        parser.error(f"Output already exists: {args.out}")
-    entry = find_image(load_catalog(CATALOG), "googlebook-x86_64-q35", kind="local_q35")
-    disk = args.disk.absolute()
-    validate_boot(args.boot_dir)
+def build(disk: Path, boot: Path, out: Path) -> None:
+    validate_boot(boot)
     validate_disk(disk)
+    entry = find_image(load_catalog(CATALOG), "googlebook-x86_64-q35", kind="local_q35")
     qemu_img = ensure_tool("qemu-img")
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=args.out.parent) as tmp:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as tmp:
         package = Path(tmp) / "package"
         package.mkdir()
         for name in BOOT_FILES:
-            shutil.copyfile(args.boot_dir / name, package / name)
+            shutil.copyfile(boot / name, package / name)
         image = package / "super_disk.qcow2"
         subprocess.run([qemu_img, "convert", "-f", "raw", "-O", "qcow2", disk, image], check=True)
         subprocess.run([qemu_img, "check", "-f", "qcow2", image], check=True)
@@ -88,8 +102,31 @@ def main() -> None:
         )
         sums = "".join(f"{sha256_file(path)}  {path.name}\n" for path in sorted(package.iterdir()))
         (package / "SHA256SUMS").write_text(sums, encoding="ascii")
-        package.rename(args.out)
-    print(f"Verified disk copy in {args.out}. Android boot has not been tested.")
+        package.rename(out)
+    print(f"Verified disk copy in {out}. Android boot has not been tested.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Package local x86_64 Googlebook VM files for native QEMU and NVMe."
+    )
+    parser.add_argument("--disk", required=True, type=Path, help="Complete raw GPT disk")
+    boot = parser.add_mutually_exclusive_group(required=True)
+    boot.add_argument("--boot-dir", type=Path, help="Directory with kernel, initrd and cmdline")
+    boot.add_argument("--boot-zip", type=Path, help="ZIP with only kernel, initrd and cmdline")
+    parser.add_argument("--out", required=True, type=Path, help="New package directory")
+    args = parser.parse_args()
+    if args.out.exists() or args.out.is_symlink():
+        parser.error(f"Output already exists: {args.out}")
+    disk = args.disk.absolute()
+    if args.boot_zip:
+        with TemporaryDirectory() as tmp:
+            boot_dir = Path(tmp) / "boot"
+            boot_dir.mkdir()
+            extract_boot_zip(args.boot_zip, boot_dir)
+            build(disk, boot_dir, args.out)
+    else:
+        build(disk, args.boot_dir, args.out)
 
 
 if __name__ == "__main__":

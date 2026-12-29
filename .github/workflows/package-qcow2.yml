@@ -1,0 +1,209 @@
+name: Package x86_64 QCOW2 image
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipe:
+        description: Package recipe from images.json
+        required: true
+        default: googlebook-x86_64-q35
+        type: choice
+        options:
+          - googlebook-x86_64-q35
+          - aluminiumos-x86_64-q35
+      disk_url:
+        description: HTTPS URL of the raw x86_64 GPT disk (up to 32 GiB)
+        required: true
+        type: string
+      disk_sha256:
+        description: Expected SHA-256 of the raw disk
+        required: true
+        type: string
+      boot_url:
+        description: HTTPS URL of a ZIP with exactly kernel, initrd and cmdline
+        required: true
+        type: string
+      boot_sha256:
+        description: Expected SHA-256 of the boot ZIP
+        required: true
+        type: string
+      storage:
+        description: Controller for AluminiumOS (Googlebook always uses NVMe)
+        required: false
+        default: nvme
+        type: choice
+        options:
+          - nvme
+          - virtio
+      publish_release:
+        description: Publish the package parts to a GitHub release
+        required: true
+        default: false
+        type: boolean
+      redistribute_confirmed:
+        description: I confirm the inputs are redistributable and boot in QEMU with Verified Boot enabled
+        required: true
+        default: false
+        type: boolean
+      release_tag:
+        description: Release tag to create or update when publishing
+        required: false
+        default: x86_64-qcow2
+        type: string
+      runner:
+        description: Ubuntu runner label with room for the raw disk, QCOW2 and archive
+        required: false
+        default: ubuntu-24.04
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check publication request
+        env:
+          PUBLISH: ${{ inputs.publish_release }}
+          CONFIRMED: ${{ inputs.redistribute_confirmed }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH" == "true" && "$CONFIRMED" != "true" ]]; then
+            echo "Set redistribute_confirmed to publish a release" >&2
+            exit 1
+          fi
+          if [[ "$PUBLISH" == "true" && ! "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "Invalid release tag" >&2
+            exit 1
+          fi
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 qemu-utils util-linux
+
+      - name: Download and verify inputs
+        env:
+          DISK_URL: ${{ inputs.disk_url }}
+          DISK_SHA256: ${{ inputs.disk_sha256 }}
+          BOOT_URL: ${{ inputs.boot_url }}
+          BOOT_SHA256: ${{ inputs.boot_sha256 }}
+        run: |
+          set -euo pipefail
+          for url in "$DISK_URL" "$BOOT_URL"; do
+            case "$url" in
+              https://*) ;;
+              *) echo "Expected an https:// URL" >&2; exit 1 ;;
+            esac
+          done
+          for sha in "$DISK_SHA256" "$BOOT_SHA256"; do
+            if [[ ! "$sha" =~ ^[0-9a-fA-F]{64}$ ]]; then
+              echo "Expected a 64-character hexadecimal SHA-256" >&2
+              exit 1
+            fi
+          done
+          mkdir -p work dist/release
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+            --proto '=https' --proto-redir '=https' --output work/disk.img "$DISK_URL"
+          printf '%s  %s\n' "${DISK_SHA256,,}" work/disk.img | sha256sum --check --strict
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+            --proto '=https' --proto-redir '=https' --output work/boot.zip "$BOOT_URL"
+          printf '%s  %s\n' "${BOOT_SHA256,,}" work/boot.zip | sha256sum --check --strict
+
+      - name: Build QCOW2 package
+        env:
+          RECIPE: ${{ inputs.recipe }}
+          STORAGE: ${{ inputs.storage }}
+        run: |
+          set -euo pipefail
+          case "$RECIPE" in
+            googlebook-x86_64-q35)
+              python3 scripts/build_googlebook_qcow.py --disk work/disk.img \
+                --boot-zip work/boot.zip --out "dist/$RECIPE"
+              ;;
+            aluminiumos-x86_64-q35)
+              case "$STORAGE" in
+                nvme|virtio) ;;
+                *) echo "Unsupported storage controller" >&2; exit 1 ;;
+              esac
+              python3 scripts/build_aluminium_qcow.py --disk work/disk.img \
+                --boot work/boot.zip --storage "$STORAGE" --out "dist/$RECIPE"
+              ;;
+            *) echo "Unsupported recipe" >&2; exit 1 ;;
+          esac
+
+      - name: Create verified release parts
+        env:
+          RECIPE: ${{ inputs.recipe }}
+        run: |
+          set -euo pipefail
+          python3 scripts/archive_qcow_release.py --package "dist/$RECIPE" \
+            --recipe "$RECIPE" --out dist/release
+          (cd dist/release && sha256sum --check --strict "$RECIPE.tar.gz.SHA256SUMS")
+          ls -lh dist/release
+
+      - name: Upload package parts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qemu-package
+          path: dist/release
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: ${{ inputs.publish_release && inputs.redistribute_confirmed }}
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download package parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qemu-package
+          path: release
+
+      - name: Publish verified parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RECIPE: ${{ inputs.recipe }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "Invalid release tag" >&2
+            exit 1
+          fi
+          cd release
+          checksum="$RECIPE.tar.gz.SHA256SUMS"
+          sha256sum --check --strict "$checksum"
+          shopt -s nullglob
+          parts=("$RECIPE".tar.gz.part-*)
+          if (( ${#parts[@]} == 0 )); then
+            echo "No package parts found" >&2
+            exit 1
+          fi
+          files=("${parts[@]}" "$checksum")
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > ../existing-assets.txt
+            while IFS= read -r asset; do
+              case "$asset" in
+                "$RECIPE".tar.gz.part-*|"$RECIPE".tar.gz.SHA256SUMS)
+                  gh release delete-asset "$RELEASE_TAG" "$asset" --yes
+                  ;;
+              esac
+            done < ../existing-assets.txt
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${files[@]}" --target "$GITHUB_SHA" \
+              --title "$RELEASE_TAG" \
+              --notes "Verified x86_64 QCOW2 package for $RECIPE. Android Verified Boot remains enabled. Verify checksums and reassemble the archive parts as described in the repository documentation."
+          fi

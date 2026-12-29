@@ -22,11 +22,59 @@ files unchanged, creates a sparse QCOW2, and uses `qemu-img check` and
 choose **Devices → New Device → Choose Folder**, select the output, and choose
 **VirGL + Venus (Vulkan)** for guests with both drivers.
 
+A boot ZIP with exactly `kernel`, `initrd`, and `cmdline` at its root can be
+used instead of `--boot-dir`: pass `--boot-zip boot.zip`.
+
 The `q35` and graphics configuration follows the hardware model described by
 [gbos-vm-linux](https://github.com/chaitan3/gbos-vm-linux). This recipe
 doesn't run its scripts, modify Android security settings, or download or
 publish recovery images. The stock `lapis` recovery build `17068098` stops
 at Verified Boot. A successful disk comparison only verifies the copy.
+
+## Package from GitHub Actions
+
+The manual [Package x86_64 QCOW2 image](.github/workflows/package-qcow2.yml)
+workflow packages a supplied x86_64 GPT disk and matching boot ZIP. The
+`runner` input defaults to `ubuntu-24.04` and must name an Ubuntu-compatible
+runner with enough free disk for the raw input, QCOW2 copy, and archive. It
+supports `googlebook-x86_64-q35` and
+`aluminiumos-x86_64-q35` (`nvme` or `virtio` storage for AluminiumOS). Both
+inputs need HTTPS URLs and their expected SHA-256 hashes. The build job rejects
+other values and verifies both downloads before conversion. Start it from the
+Actions tab with **Run workflow**, or with `gh workflow run`.
+
+The workflow never changes the guest operating system or Android Verified
+Boot. The input ZIP must contain only `kernel`, `initrd`, and `cmdline`. Build
+inputs must come from an x86_64 build compatible with QEMU `q35` and the chosen
+disk controller. Check boot and graphics in WeDroid before publishing.
+
+Each run uploads a workflow artifact containing the package archive split into
+parts of at most 1800 MiB, plus `<recipe>.tar.gz.SHA256SUMS`. Publishing to a release is off by
+default. To create or update a release, set `publish_release` and
+`redistribute_confirmed` to true. The second option confirms that the inputs
+may be redistributed and have been tested with Verified Boot enabled. Only
+that job receives `contents: write`; it rechecks the release tag and part
+checksums before uploading. A standard GitHub-hosted runner has limited disk
+space (roughly 14 GB), so select a larger or self-hosted runner with room for
+the full raw input, QCOW2, and archive parts when needed.
+
+To download and reassemble the published parts (or a workflow artifact), put
+the parts and `<recipe>.tar.gz.SHA256SUMS` in one directory. For
+`googlebook-x86_64-q35`, run:
+
+```sh
+sha256sum --check --strict googlebook-x86_64-q35.tar.gz.SHA256SUMS
+cat googlebook-x86_64-q35.tar.gz.part-* > googlebook-x86_64-q35.tar.gz
+tar -xzf googlebook-x86_64-q35.tar.gz
+(cd googlebook-x86_64-q35 && sha256sum --check --strict SHA256SUMS)
+```
+
+The extracted `googlebook-x86_64-q35` directory can be imported into WeDroid
+with **Devices → New Device → Choose Folder**. GitHub release assets have a
+2 GiB limit, which is why large archives are split. Replace the file prefix
+with `aluminiumos-x86_64-q35` if that recipe is published. Republishing to the
+same tag replaces only parts for the selected recipe and leaves other recipes
+in that release untouched.
 
 The [AOSP Desktop Cuttlefish target](docs/aosp-desktop-qemu.md) needs its
 own machine profile.
